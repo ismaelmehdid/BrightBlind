@@ -232,6 +232,10 @@ For spoken requests, use **“BrightBlind, …”**. With `REQUIRE_WAKE_WORD=1`,
 | `LIVE_ONLY` | Default `1`: require the relevant real device connection and configured providers. |
 | `REQUIRE_WAKE_WORD` | Set `1` to require the spoken name or an opened request window. |
 | `WARM_STREAM` | Optional `1` keeps the camera ready between requests at the cost of additional camera use. |
+| `WARM_ON_CONNECT` | Optional `1` starts the camera stream when the glasses connect, for demos; it drains the glasses. |
+| `BAND_NOISE_GATE` | Optional RMS level below which band audio is sent as silence, so distant talk is not transcribed. Default `0` (off). |
+| `STT_KEYTERMS` | Optional comma-separated words for Deepgram to favour. Unset keeps the built-in wake-word and product list. |
+| `AUDIO_CLIPS_KEEP` | Spoken answers kept as MP3 for `/api/audio`. Default `500`; `0` keeps none. |
 | `BACKEND_DATA_DIR` | SQLite memory, events, and session logs; use persistent storage in a deployment. |
 
 ElevenLabs is an optional speech provider, not a requirement for the default workflow. See [`backend/.env.example`](backend/.env.example) for the full configuration. Never commit keys, private relay URLs, recordings, or session data.
