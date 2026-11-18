@@ -18,7 +18,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Select newest Xcode 26
         run: |
@@ -44,7 +44,7 @@ jobs:
         run: scripts/build-ipa.sh ble "META_APP_ID=" "CLIENT_TOKEN=" "APPLE_TEAM_ID=" "CODE_SIGN_ENTITLEMENTS=Config/SecondVision-ble.entitlements"
 
       - name: Upload IPAs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SecondVision-ipa
           path: ios/SecondVision-*.ipa
@@ -60,7 +60,7 @@ jobs:
 
       - name: Upload build logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-logs
           path: ios/build-*.log
