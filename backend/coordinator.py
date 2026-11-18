@@ -29,6 +29,13 @@ DIRECT_REQUEST = re.compile(
     r"|\b(where|find|show me)\b.*\b(exit|way out|door)\b|\bi (want|need) to (leave|get out|go out)\b"
     r"|\b(read|scan)\b.*\b(label|price|sign)\b"
     r"|\bwhat did\b.*\b(want|ask|say|tell)\b", re.I)
+# Short phrases that end camera work and speech at once, without a planner round trip.
+STOP_PHRASES = {'stop', 'got it', 'stop looking', 'stop watching', 'hold on'}
+
+
+def is_stop(text):
+    """True for a stop phrase, ignoring case and the punctuation Deepgram or a typed request adds ("Stop.")."""
+    return ' '.join(re.findall(r"[a-z']+", text.lower())) in STOP_PHRASES
 
 class Coordinator:
     def __init__(self, providers):
@@ -198,7 +205,10 @@ class Coordinator:
             tag = {'wearer': 'close voice, probably the wearer', 'nearby': 'farther voice, probably someone else'}.get(speaker, 'unknown voice')
             self.memory.keep(f'[{tag}] {text}', 'band', self.activity)
             self.recent_lines = (self.recent_lines + [f'{speaker}: {text}'])[-6:]
-        if text.lower() in ('stop', 'got it', 'stop looking', 'stop watching', 'hold on'):
+        woke = list(WAKE_WORD.finditer(text))
+        # "BrightBlind, stop." is a stop too, not the name followed by one word. Stop works even when the
+        # live workflow is incomplete, so it is checked before the readiness gate below.
+        if is_stop(text) or (woke and is_stop(text[woke[-1].end():])):
             await self.stop_now()
             return
         missing = self.live_missing(require_band=source == 'band')
@@ -208,7 +218,6 @@ class Coordinator:
         if source == 'band':
             # Wake word, anywhere in the sentence: "BrightBlind, what am I holding" (also the old "Second Vision").
             # Deepgram hears it as bright blind / bright line / bright blinds, so those count too.
-            woke = list(WAKE_WORD.finditer(text))
             addressed = bool(woke)
             if woke:
                 rest = text[woke[-1].end():].strip(' ,.:;!?-')
