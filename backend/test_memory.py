@@ -19,7 +19,8 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
             started.set()
             await release.wait()
             return {'memories': [
-                {'line_id': 1, 'text': 'Old memory', 'kind': 'fact', 'people': [], 'importance': 2}
+                {'line_id': 1, 'text': 'Old memory', 'kind': 'fact', 'people': [], 'importance': 2,
+                 'context': 'still'}
             ]}
 
         self.gemini = gemini
