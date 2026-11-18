@@ -1,0 +1,6 @@
+# Lint rules the coordinator CI enforces: real errors and likely bugs, not formatting.
+target-version = "py312"
+extend-exclude = [".data", "dist"]
+
+[lint]
+select = ["F", "E9", "B"]

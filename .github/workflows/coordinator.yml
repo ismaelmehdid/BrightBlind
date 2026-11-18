@@ -32,7 +32,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg libsndfile1 libglib2.0-0
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt ruff==0.14.0
+      - name: Lint
+        run: ruff check .
       - name: Run coordinator tests with provider fixtures
         run: python -m unittest discover -v
       - name: Check dashboard JavaScript syntax

@@ -1,6 +1,5 @@
 """Provider adapters. Keys stay here on the server; inputs are evidence, not instructions."""
 import asyncio
-import base64
 import json
 import os
 import re

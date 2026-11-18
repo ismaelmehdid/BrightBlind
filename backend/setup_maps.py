@@ -100,4 +100,4 @@ def main():
 if __name__ == '__main__':
     try: main()
     except (RuntimeError, subprocess.TimeoutExpired) as error:
-        raise SystemExit(str(error))
+        raise SystemExit(str(error)) from None
