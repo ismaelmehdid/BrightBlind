@@ -19,6 +19,7 @@ DISTILL_QUIET = 6         # wait until nobody spoke for this long
 BOOKMARK_SECONDS = 30     # a tap keeps the last 30 seconds
 PROMPT_MEMORIES = 120
 ANSWER_LINES = 150        # recent lines given with every question
+SKIP_AFTER_FAILURES = 5   # consecutive failed passes before a batch is left undistilled
 KINDS = ['task', 'plan', 'person', 'fact', 'idea', 'feeling', 'moment']
 
 SCHEMA = """
@@ -71,6 +72,7 @@ class Memory:
         self.last_line = 0.0
         self.busy = False
         self.generation = 0
+        self.failures = 0                      # consecutive failed distill passes
 
     def _rows(self, sql, args=()):
         cursor = self.db.cursor()
@@ -91,6 +93,7 @@ class Memory:
     def clear(self):
         """Forget everything: heard lines and distilled memories."""
         self.generation += 1
+        self.failures = 0
         self.last_line = 0.0
         lines = self.db.execute('DELETE FROM lines').rowcount
         memories = self.db.execute('DELETE FROM memories').rowcount
@@ -147,10 +150,20 @@ class Memory:
                     )
                     made.append(f"{kind}: {text[:160]}")
                 self.db.executemany('UPDATE lines SET distilled = 1 WHERE id = ?', [(r['id'],) for r in rows])
+            self.failures = 0
             self.log('Memory · Gemini', 'distilled', f'{len(rows)} line(s) read, {len(made)} memory(ies) kept.',
                      memories=made[:5])
         except Exception as error:
             self.log('Memory · Gemini', 'failed', str(error) if isinstance(error, RuntimeError) else type(error).__name__)
+            self.failures += 1
+            if self.failures >= SKIP_AFTER_FAILURES and generation == self.generation:
+                # The oldest lines always form the next batch: one the model keeps rejecting would stop every
+                # later line from being distilled. Leave it; its lines still reach answers as recent lines.
+                with self.db:
+                    self.db.executemany('UPDATE lines SET distilled = 1 WHERE id = ?', [(r['id'],) for r in rows])
+                self.log('Memory · Gemini', 'skipped',
+                         f'{len(rows)} line(s) left undistilled after {self.failures} failed passes.')
+                self.failures = 0
         finally:
             self.busy = False
 
