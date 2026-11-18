@@ -104,4 +104,32 @@ class PyAVTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(voice.last_seq, 11)
 
 
+class ClipTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name) / 'audio'
+
+    def test_oldest_clips_beyond_the_limit_are_deleted(self):
+        from voice import save_clip
+        self.folder.mkdir()
+        for index in range(5):                          # older clips, including one from before dated names
+            clip = self.folder / (f'2026-11-1{index}_10-00-00_000_old.mp3' if index else '23-59-59_000_undated.mp3')
+            clip.write_bytes(b'ID3')
+            os.utime(clip, (1_700_000_000 + index, 1_700_000_000 + index))
+        name = save_clip(self.folder, 'Exit to your left.', b'ID3new', keep=3)
+        self.assertRegex(name, r'^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d{3}_exit-to-your-left\.mp3$')
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()),
+                         sorted(['2026-11-13_10-00-00_000_old.mp3', '2026-11-14_10-00-00_000_old.mp3', name]))
+
+    def test_zero_keeps_no_clips_and_a_bad_setting_falls_back(self):
+        from voice import save_clip
+        self.assertIsNone(save_clip(self.folder, 'Hello', b'ID3', keep=0))
+        self.assertFalse(self.folder.exists())
+        with patch.dict(os.environ, {'AUDIO_CLIPS_KEEP': 'lots'}):
+            self.assertIsNotNone(save_clip(self.folder, 'Hello', b'ID3'))
+
+
 if __name__ == '__main__': unittest.main()

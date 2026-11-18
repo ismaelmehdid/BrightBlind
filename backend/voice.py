@@ -40,6 +40,24 @@ def mp3_with_pyav(pcm, sample_rate):
     return out.getvalue()
 
 
+def save_clip(folder, text, audio, keep=None):
+    """Save one spoken MP3 and delete the oldest beyond AUDIO_CLIPS_KEEP (default 500; 0 saves none).
+
+    Every answer is kept for the demo video; without a bound they would fill the data volume."""
+    if keep is None:
+        try: keep = int(os.getenv('AUDIO_CLIPS_KEEP', '500'))
+        except ValueError: keep = 500          # a typo in the setting must not stop speech delivery
+    if keep <= 0: return None
+    folder.mkdir(parents=True, exist_ok=True)
+    words = '-'.join(''.join(ch for ch in text.lower() if ch.isalnum() or ch == ' ').split()[:8]) or 'clip'
+    name = time.strftime('%Y-%m-%d_%H-%M-%S') + f'_{int(time.time() * 1000) % 1000:03d}_{words}.mp3'
+    (folder / name).write_bytes(audio)
+    older = sorted((path for path in folder.glob('*.mp3') if path.name != name), key=lambda path: path.stat().st_mtime_ns)
+    for old in older[:max(0, len(older) - (keep - 1))]:
+        old.unlink(missing_ok=True)
+    return name
+
+
 class PlannerInput(FrameProcessor):
     def __init__(self, coordinator):
         super().__init__(); self.coordinator = coordinator
@@ -98,13 +116,10 @@ class GlassesOutput(FrameProcessor):
                     audio = await asyncio.wait_for(asyncio.to_thread(mp3_with_pyav, pcm, self.sample_rate), 5)
                 if not audio: raise RuntimeError('MP3 encoding failed')
                 try:
-                    # Keep every spoken clip (for the demo video): /data/audio/<time>_<first words>.mp3
-                    folder = self.owner.coordinator.log_dir.parent / 'audio'
-                    folder.mkdir(parents=True, exist_ok=True)
-                    words = '-'.join(''.join(ch for ch in self.owner.last_text.lower() if ch.isalnum() or ch == ' ').split()[:8]) or 'clip'
-                    name = time.strftime('%H-%M-%S') + f'_{int(time.time() * 1000) % 1000:03d}_{words}.mp3'
-                    (folder / name).write_bytes(audio)
-                    self.owner.coordinator.log('Voice', 'clip_saved', name, text=self.owner.last_text[:200], bytes=len(audio))
+                    # Keep recent spoken clips (for the demo video): /data/audio/<date_time>_<first words>.mp3
+                    name = save_clip(self.owner.coordinator.log_dir.parent / 'audio', self.owner.last_text, audio)
+                    if name:
+                        self.owner.coordinator.log('Voice', 'clip_saved', name, text=self.owner.last_text[:200], bytes=len(audio))
                 except OSError: pass
                 self.owner.muted_until = time.monotonic() + len(pcm)/(self.sample_rate*2) + .4
                 delivered = await self.owner.coordinator.send('glasses', {'type': 'say', 'audio_b64': base64.b64encode(audio).decode(), 'interrupt': True})
