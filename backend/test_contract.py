@@ -179,4 +179,24 @@ class ContractTests(unittest.TestCase):
             finally:
                 coordinator.db.close()
 
+    def test_stored_files_are_served_only_by_plain_name(self):
+        from pathlib import Path
+        from server import stored_file
+        with TestClient(make_app(Fixtures())) as client:
+            sessions = Path(self.directory.name) / 'sessions'
+            audio = Path(self.directory.name) / 'audio'
+            audio.mkdir()
+            (audio / '2026-11-18_10-00-00_000_exit-to-your-left.mp3').write_bytes(b'ID3')
+            (Path(self.directory.name) / 'secret.mp3').write_bytes(b'private')
+            session = next(sessions.glob('*.jsonl')).name
+            self.assertEqual(client.get('/api/sessions/' + session).status_code, 200)
+            self.assertEqual(client.get('/api/audio/2026-11-18_10-00-00_000_exit-to-your-left.mp3').content, b'ID3')
+            for path in ('/api/audio/..%5Csecret.mp3', '/api/audio/.env', '/api/sessions/backend.sqlite'):
+                with self.subTest(path=path):
+                    self.assertEqual(client.get(path).status_code, 404)
+        # Names that would leave the folder when joined on Windows are refused before any join, on every OS.
+        for name in ('C:\\Windows\\win.ini', 'C:secret.jsonl', '\\\\server\\share\\x.jsonl', '..\\x.jsonl', '.hidden.jsonl'):
+            with self.subTest(name=name):
+                self.assertIsNone(stored_file(sessions, name, '.jsonl'))
+
 if __name__ == '__main__': unittest.main()

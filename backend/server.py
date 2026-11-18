@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -22,6 +23,15 @@ ROOT = Path(__file__).parent
 
 def matches(value, expected):
     return bool(expected) and secrets.compare_digest(value.encode(), expected.encode())
+
+# A stored file name: letters, digits, '_', '.', '-' only. No slash, backslash, drive colon or leading dot, so a
+# name cannot leave its folder on any OS (on Windows, joining 'C:\x' to a folder replaces the folder).
+STORED_NAME = re.compile(r'\w[\w.-]*')
+
+def stored_file(folder, name, suffix):
+    if not STORED_NAME.fullmatch(name) or '..' in name or not name.endswith(suffix): return None
+    path = folder / name
+    return path if path.is_file() else None
 
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
@@ -99,8 +109,8 @@ def make_app(providers=None):
 
     @app.get('/api/audio/{name}')
     async def audio_file(name: str):
-        path = app.state.coordinator.log_dir.parent / 'audio' / name
-        if '/' in name or '..' in name or not path.is_file(): return JSONResponse({'detail': 'No such clip'}, status_code=404)
+        path = stored_file(app.state.coordinator.log_dir.parent / 'audio', name, '.mp3')
+        if not path: return JSONResponse({'detail': 'No such clip'}, status_code=404)
         return FileResponse(path, media_type='audio/mpeg')
 
     @app.post('/api/memory/reset')
@@ -114,8 +124,8 @@ def make_app(providers=None):
 
     @app.get('/api/sessions/{name}')
     async def session(name: str):
-        path = app.state.coordinator.log_dir / name
-        if '/' in name or '..' in name or not path.is_file(): return JSONResponse({'detail': 'No such session'}, status_code=404)
+        path = stored_file(app.state.coordinator.log_dir, name, '.jsonl')
+        if not path: return JSONResponse({'detail': 'No such session'}, status_code=404)
         return FileResponse(path, media_type='application/x-ndjson')
 
     @app.post('/api/stop')
