@@ -14,7 +14,6 @@ from transit_speech import parse_departure, transit_speech
 from memory import Memory
 
 
-# Sentences that are clearly a request to the device, accepted without the wake word or a double tap.
 # Wake word and what Deepgram turns it into in a noisy room (seen today: brightblinds, brother blind,
 # broadblind, bradline, breadbread, budlind). First part sounds like "bright", second like "blind".
 # "light" and "behind" only count after a "bright" sound: "Bud Light" or "my brother behind me" is not the name.
@@ -25,12 +24,6 @@ WAKE_WORD = re.compile(
     r"|(?:bride|brat|brad|broad|bread|brought|brother|braid|bud|pride)[\s-]*" + _BLIND +
     r"|bright\s*(?:mind|wind|find)|right\s*(?:blind|blinds|bline)"
     r")\b", re.I)
-DIRECT_REQUEST = re.compile(
-    r"\bwhat(?:'s| is| kind of| type of)?\b.*\b(am i holding|in my hand|in front of me|around me|am i looking at)\b"
-    r"|\bis (this|it) (what|the one|the right)\b"
-    r"|\b(where|find|show me)\b.*\b(exit|way out|door)\b|\bi (want|need) to (leave|get out|go out)\b"
-    r"|\b(read|scan)\b.*\b(label|price|sign)\b"
-    r"|\bwhat did\b.*\b(want|ask|say|tell)\b", re.I)
 # Short phrases that end camera work and speech at once, without a planner round trip.
 STOP_PHRASES = {'stop', 'got it', 'stop looking', 'stop watching', 'hold on'}
 
@@ -38,6 +31,7 @@ STOP_PHRASES = {'stop', 'got it', 'stop looking', 'stop watching', 'hold on'}
 def is_stop(text):
     """True for a stop phrase, ignoring case and the punctuation Deepgram or a typed request adds ("Stop.")."""
     return ' '.join(re.findall(r"[a-z']+", text.lower())) in STOP_PHRASES
+
 
 class Coordinator:
     def __init__(self, providers):
@@ -68,7 +62,6 @@ class Coordinator:
         self.last_frame = 0
         self.last_summary = ''
         self.last_key = None
-        self.recent_lines = []
         self.fresh_frame = None
         self.want_frame = None
         self.find_step = 0; self.find_wait_until = 0; self.find_closer = 0
@@ -206,7 +199,6 @@ class Coordinator:
             # Recall: everything the band hears is remembered, also talk the planner ignores (wake word).
             tag = {'wearer': 'close voice, probably the wearer', 'nearby': 'farther voice, probably someone else'}.get(speaker, 'unknown voice')
             self.memory.keep(f'[{tag}] {text}', 'band', self.activity)
-            self.recent_lines = (self.recent_lines + [f'{speaker}: {text}'])[-6:]
         woke = list(WAKE_WORD.finditer(text))
         # "BrightBlind, stop." is a stop too, not the name followed by one word. Stop works even when the
         # live workflow is incomplete, so it is checked before the readiness gate below.
@@ -239,16 +231,6 @@ class Coordinator:
                 self.log('Coordinator', 'ignored', 'No wake word: remembered, not acted on.')
                 return
         await self.accept(text, quiet=source == 'band')
-
-    async def gate(self, text, speaker):
-        try:
-            started = time.monotonic()
-            addressed, request = await self.providers.addressed(text, speaker, self.recent_lines[:-1], self.streaming)
-            self.log('Gate · Gemini', 'decision', 'request' if addressed else 'ignored', heard=text[:160], speaker=speaker,
-                     ms=round((time.monotonic() - started) * 1000))
-            if addressed: await self.accept(request, quiet=True)
-        except Exception as error:
-            self.log('Gate · Gemini', 'failed', type(error).__name__)
 
     async def accept(self, text, quiet=False):
         self.quiet_replies = quiet

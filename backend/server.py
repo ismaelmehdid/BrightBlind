@@ -105,7 +105,6 @@ def make_app(providers=None):
 
     @app.post('/api/memory/reset')
     async def memory_reset():
-        app.state.coordinator.recent_lines = []
         return app.state.coordinator.memory.clear()
 
     @app.get('/api/sessions')
