@@ -210,7 +210,7 @@ class Coordinator:
             self.log('Coordinator', 'blocked', 'Live workflow missing: ' + ', '.join(missing))
             return
         if source == 'band':
-            # Wake word, anywhere in the sentence: "BrightBlind, what am I holding" (also the old "Second Vision").
+            # Wake word, anywhere in the sentence: "BrightBlind, what am I holding".
             # Deepgram hears it as bright blind / bright line / bright blinds, so those count too.
             addressed = bool(woke)
             if woke:

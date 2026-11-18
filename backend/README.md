@@ -1,4 +1,4 @@
-# SecondVision backend
+# BrightBlind backend (coordinator)
 
 Andrii owns the glasses relay. Ismaël owns the band and Recall. Tarang owns this folder.
 
@@ -6,7 +6,7 @@ This backend follows the root README's v0 contract: one JSON WebSocket endpoint,
 
 ## Run locally
 
-Requires Python 3.12 and ffmpeg.
+Requires Python 3.12. Speech is encoded with the ffmpeg command when it is installed, otherwise with PyAV.
 
 ~~~sh
 cd backend
@@ -68,7 +68,7 @@ The backend emits only capture, stream, say, stop_speaking and led, with ts. Say
 - **Surroundings:** identify visible stairs/curbs/obstructions and announce uncertainty. It never instructs a blind user to take a step down from a monocular image.
 - **Memory (Recall, `memory.py`):** every final band transcript (also talk ignored behind the wake word) and every vision observation is kept with the band's activity; Gemini distills memories every 30 s when there is something new; a band tap bookmarks the last 30 s; scene=memory is answered in-process from up to 120 recent memories plus recent lines (`RECALL_WS_URL` is only a fallback). Tables `lines` and `memories` live in `backend.sqlite`. An open-web research agent is not implemented.
 
-Final band speech is considered a request while the session is active. Set REQUIRE_WAKE_WORD=1 to require “Second Vision” or the 20-second window after a double tap.
+Final band speech is considered a request while the session is active. Set REQUIRE_WAKE_WORD=1 to require “BrightBlind” or the 10-second window after a double tap or the name alone.
 
 ## Keys
 
@@ -112,7 +112,7 @@ docker compose logs --tail=40 backend
 
 The setup script prompts privately for the Deepgram, Gemini and Maps keys and generates independent relay tokens plus dashboard tokens for Andrii, Ismaël and Tarang. It writes .env and access.txt with owner-only permissions. It refuses to overwrite existing configuration. If a local development .env already exists, preserve it under a private name before running setup.
 
-Caddy terminates HTTPS and proxies WebSockets. Only ports 80/443 are published; the backend port remains inside Docker. The data volume retains the last 300 backend events. Raw audio is not stored; the most recent selected frame is held in memory. Recall owns long-term memory.
+Caddy terminates HTTPS and proxies WebSockets. Only ports 80/443 are published; the backend port remains inside Docker. The data volume holds the last 300 dashboard events, the full session logs, the memory tables (backend.sqlite) and the most recent spoken answers as MP3 (AUDIO_CLIPS_KEEP, default 500). Raw band audio is not stored; the most recent selected frame is held in memory only.
 
 Each teammate gets their own dashboard token. The relays use their role-specific wss://.../ws?token=... URL (supported by the existing iOS URL field), or a Bearer header if the relay supports it. Access logs are disabled so these URLs are not routinely logged. Keep these links private.
 
@@ -121,10 +121,10 @@ This is one shared wearer session, not a multi-tenant product. A second connecti
 ## Verification
 
 ~~~sh
-.venv/bin/python -m unittest test_contract -v
+.venv/bin/python -m unittest discover -v
 ~~~
 
-The tests run the real Pipecat pipeline with clearly labeled provider fixtures and simulated relays. They cover typed question → say, req_id correlation, stale/unmatched photo rejection, camera stop, band gestures, reconnect, role-token isolation, and foreign browser origins.
+The tests run the real Pipecat pipeline with clearly labeled provider fixtures and simulated relays. They cover typed question → say, req_id correlation, stale/unmatched photo rejection, camera stop, band gestures, reconnect, role-token isolation, and foreign browser origins. The other test modules cover the wake word and stop phrases, band audio decoding and the noise gate, memory distillation, transit timing, obstacle wording and the Maps setup helper. CI also runs `ruff check .` with the rules in ruff.toml.
 
 Verified on November 14:
 

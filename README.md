@@ -257,7 +257,7 @@ app.py                   Laptop entry point for the Vexo band
 run_backend_local.py     Local launcher using the root environment file
 docs/                    Demo storyboard and project notes
 sponsor-docs/            Provider setup and technical references
-.github/workflows/       Recall deployment and native app builds
+.github/workflows/       Coordinator checks, Recall deployment and native app builds
 ```
 
 ## Tests
