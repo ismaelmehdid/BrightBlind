@@ -48,6 +48,22 @@ class ProviderConfigurationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await provider.gemini('test', {'type':'OBJECT'}))['ok'])
             finally: await provider.close()
 
+    async def test_blocked_or_truncated_answers_raise_a_readable_error(self):
+        responses = {
+            'SAFETY': {'promptFeedback': {'blockReason': 'SAFETY'}},
+            'MAX_TOKENS': {'candidates': [{'content': {'parts': [{'text': '{"ok":'}]}, 'finishReason': 'MAX_TOKENS'}]},
+            'no content': {'candidates': []},
+        }
+        for reason, body in responses.items():
+            with self.subTest(reason=reason), patch.dict(os.environ, {'GEMINI_API_KEY': 'fixture'}):
+                provider = Providers()
+                await provider.http.aclose()
+                provider.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda request, body=body: httpx.Response(200, json=body)))
+                try:
+                    with self.assertRaisesRegex(RuntimeError, reason):
+                        await provider.gemini('test', {'type': 'OBJECT'})
+                finally: await provider.close()
+
     async def test_bus_timing_and_food_requests_route_without_model_wait(self):
         provider = Providers()
         try:

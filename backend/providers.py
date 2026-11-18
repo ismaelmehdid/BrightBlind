@@ -39,8 +39,14 @@ class Providers:
         self.audit('Google Gemini', 'provider_usage', 'Live Google AI Studio API response',
                    model=os.getenv('GEMINI_MODEL', 'gemini-4-hydrogen'), usage=payload.get('usageMetadata', {}),
                    response_id=payload.get('responseId'), thinking_level=thinking, credit_deduction_verified=False)
-        text = ''.join(part.get('text', '') for part in payload.get('candidates', [{}])[0].get('content', {}).get('parts', []) if not part.get('thought'))
-        return json.loads(text)
+        candidate = (payload.get('candidates') or [{}])[0]
+        text = ''.join(part.get('text', '') for part in candidate.get('content', {}).get('parts', []) if not part.get('thought'))
+        try:
+            return json.loads(text)
+        except ValueError:
+            # A blocked prompt has no candidates; a stopped answer (safety, length) has partial or no text.
+            reason = payload.get('promptFeedback', {}).get('blockReason') or candidate.get('finishReason') or 'no content'
+            raise RuntimeError(f'Gemini returned no usable answer ({reason}).') from None
 
     async def addressed(self, text, speaker, recent, camera_on):
         """Gate agent: is this sentence a request to the assistant, or talk between people?"""
