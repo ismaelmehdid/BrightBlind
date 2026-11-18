@@ -63,4 +63,45 @@ class NoiseGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.delivered()), {0})
 
 
+def opus_packets(count):
+    """Encode `count` 20 ms packets of a 440 Hz tone, the way the band relay sends opus_b64."""
+    import av
+    import numpy as np
+    encoder = av.CodecContext.create('libopus', 'w')
+    encoder.sample_rate, encoder.layout, encoder.format = 16000, 'mono', 's16'
+    tone = (3000 * np.sin(2 * np.pi * 440 * np.arange(PACKET_SAMPLES * count) / 16000)).astype('<i2')
+    packets = []
+    for index in range(count):
+        frame = av.AudioFrame.from_ndarray(tone[index * PACKET_SAMPLES:(index + 1) * PACKET_SAMPLES].reshape(1, -1),
+                                           format='s16', layout='mono')
+        frame.sample_rate, frame.pts = 16000, index * PACKET_SAMPLES
+        packets += [bytes(encoded) for encoded in encoder.encode(frame)]
+    return packets
+
+
+class PyAVTests(unittest.IsolatedAsyncioTestCase):
+    """The PyAV paths: Opus band audio, and MP3 output on machines without the ffmpeg command."""
+
+    def test_mp3_fallback_encodes_pcm(self):
+        from voice import mp3_with_pyav
+        pcm = struct.pack('<%dh' % 24000, *[1000 if i % 50 < 25 else -1000 for i in range(24000)])
+        audio = mp3_with_pyav(pcm, 24000)
+        self.assertGreater(len(audio), 1000)
+        self.assertTrue(audio.startswith(b'ID3') or audio[0] == 0xFF)
+
+    async def test_opus_packets_are_decoded_to_16_khz_pcm(self):
+        with patch.dict(os.environ, {'DEEPGRAM_API_KEY': ''}):
+            voice = Voice(Coordinator())
+        voice.audio_ready = True
+        voice.worker = Worker()
+        for seq, data in enumerate(opus_packets(10), 1):
+            await voice.feed({'seq': seq, 'opus_b64': base64.b64encode(data).decode()})
+        await voice.feed({'seq': 11, 'opus_b64': base64.b64encode(b'not opus').decode()})
+        audio = b''.join(voice.worker.frames) + bytes(voice.buffer)
+        self.assertGreater(len(audio), 6 * PACKET_SAMPLES * 2)        # most of the 200 ms arrive as PCM
+        self.assertGreater(max(abs(sample) for sample in struct.unpack('<%dh' % (len(audio) // 2), audio)), 1000)
+        self.assertEqual(voice.dropped_packets, 1)                    # a corrupt packet is skipped, not fatal
+        self.assertEqual(voice.last_seq, 11)
+
+
 if __name__ == '__main__': unittest.main()
