@@ -219,6 +219,12 @@ class Voice:
 
     def reset_audio(self):
         self.buffer.clear(); self.last_seq = -1; self.decoder = None
+        self.gate_preroll.clear(); self.gate_open_until = 0.0
+
+    def release_preroll(self, silent=False):
+        """Audio held back by the closed noise gate, in order; as silence when it must not be heard."""
+        held = b''.join(self.gate_preroll); self.gate_preroll.clear()
+        return bytes(len(held)) if silent else held
 
     async def feed(self, message):
         seq = message.get('seq')
@@ -246,7 +252,7 @@ class Voice:
             self.dropped_packets = getattr(self, 'dropped_packets', 0) + 1
             return
         self.last_seq = seq
-        if time.monotonic() < self.muted_until: pcm = bytes(len(pcm))
+        if time.monotonic() < self.muted_until: pcm = self.release_preroll(silent=True) + bytes(len(pcm))
         elif len(pcm) >= 2:
             samples = array.array('h'); samples.frombytes(pcm[:len(pcm) // 2 * 2])
             rms = (sum(v * v for v in samples) / len(samples)) ** .5
@@ -254,13 +260,16 @@ class Voice:
             if self.gate_level:
                 now = time.monotonic()
                 if rms >= self.gate_level:
-                    if now > self.gate_open_until and self.gate_preroll:      # gate opens: replay the lead-in
-                        lead = b''.join(self.gate_preroll); self.gate_preroll.clear()
-                        self.buffer[-len(lead):] = lead if len(self.buffer) >= len(lead) else self.buffer[-len(lead):]
+                    pcm = self.release_preroll() + pcm                        # gate opens: the lead-in goes first
                     self.gate_open_until = now + .6                          # stay open through pauses in a word
                 elif now > self.gate_open_until:
+                    # Gate closed: hold the newest ~80 ms back and send older audio as silence, so the soft start
+                    # of a word can still reach Deepgram when the next packet opens the gate.
+                    held = b''
+                    if len(self.gate_preroll) == self.gate_preroll.maxlen:
+                        held = bytes(len(self.gate_preroll.popleft()))
                     self.gate_preroll.append(pcm)
-                    pcm = bytes(len(pcm))
+                    pcm = held
         self.buffer.extend(pcm)
         while len(self.buffer) >= 2560:
             packet = bytes(self.buffer[:2560]); del self.buffer[:2560]
