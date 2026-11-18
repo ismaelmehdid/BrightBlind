@@ -17,10 +17,12 @@ from memory import Memory
 # Sentences that are clearly a request to the device, accepted without the wake word or a double tap.
 # Wake word and what Deepgram turns it into in a noisy room (seen today: brightblinds, brother blind,
 # broadblind, bradline, breadbread, budlind). First part sounds like "bright", second like "blind".
+# "light" and "behind" only count after a "bright" sound: "Bud Light" or "my brother behind me" is not the name.
+_BLIND = r"(?:blind|blinds|blinded|bline|blend|blond|blonde|bland|lind|line|lines|lined|bind|bread)"
 WAKE_WORD = re.compile(
     r"\b(?:hey\s+|ok(?:ay)?\s+)?(?:"
-    r"(?:bright|brite|bryte|brights|bride|brat|brad|broad|bread|brought|brother|braid|bud|pride)[\s-]*"
-    r"(?:blind|blinds|blinded|bline|blend|blond|blonde|bland|lind|line|lines|lined|light|lights|bind|behind|bread)"
+    r"(?:bright|brite|bryte|brights)[\s-]*(?:" + _BLIND + r"|light|lights|behind)"
+    r"|(?:bride|brat|brad|broad|bread|brought|brother|braid|bud|pride)[\s-]*" + _BLIND +
     r"|bright\s*(?:mind|wind|find)|right\s*(?:blind|blinds|bline)"
     r")\b", re.I)
 DIRECT_REQUEST = re.compile(

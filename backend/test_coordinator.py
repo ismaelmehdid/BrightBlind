@@ -4,7 +4,21 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from coordinator import Coordinator
+from coordinator import WAKE_WORD, Coordinator
+
+
+class WakeWordTests(unittest.TestCase):
+    def test_sound_alikes_seen_in_transcripts_still_wake(self):
+        for heard in ('BrightBlind, what am I holding', 'hey bright blind', 'brightblinds', 'brother blind',
+                      'broadblind', 'bradline', 'breadbread', 'budlind', 'bright light', 'right blind'):
+            with self.subTest(heard=heard):
+                self.assertIsNotNone(WAKE_WORD.search(heard))
+
+    def test_everyday_phrases_do_not_wake(self):
+        for heard in ('Do they have Bud Light?', 'my brother behind me', 'right behind you',
+                      'look on the bright side', 'the bride lights the candles'):
+            with self.subTest(heard=heard):
+                self.assertIsNone(WAKE_WORD.search(heard))
 
 
 class Planner:
