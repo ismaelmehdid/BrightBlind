@@ -39,6 +39,33 @@ function clearImage() {
     setText('#frameTime', 'Only frames selected for analysis appear here.');
 }
 
+function seconds(ms) {
+    return ms === null || ms === undefined ? '-' : (ms / 1000).toFixed(1) + ' s';
+}
+
+function renderMetrics(metrics) {
+    if (!metrics) return;
+    const figures = [['Median answer', seconds(metrics.latency_ms.p50)], ['95th percentile', seconds(metrics.latency_ms.p95)],
+        ['Answered', String(metrics.answered)]];
+    const key = JSON.stringify(figures);
+    if ($('#metrics').dataset.key !== key) {
+        $('#metrics').dataset.key = key;
+        $('#metrics').replaceChildren(...figures.map(([label, value]) => {
+            const figure = document.createElement('div');
+            const term = document.createElement('dt');
+            const detail = document.createElement('dd');
+            term.textContent = label;
+            detail.textContent = value;
+            figure.append(term, detail);
+            return figure;
+        }));
+    }
+    const failures = Object.entries(metrics.failures);
+    setText('#failures', failures.length
+        ? 'Failures since start: ' + failures.map(([agent, count]) => agent + ': ' + count).join(', ') + '.'
+        : 'No provider failures since the server started.');
+}
+
 function renderState(state) {
     setText('#connection', state.clients.length ? state.clients.join(' + ') + ' connected' : 'Waiting for relays');
     $('#providers').replaceChildren(...Object.entries(state.providers).map(([name, configured]) => {
@@ -67,6 +94,8 @@ function renderState(state) {
         ? 'Line ' + route.line + ' · ' + route.stop + departure
         : 'No Google Maps route has been requested.');
 
+    renderMetrics(state.metrics);
+
     $('#events').replaceChildren(...state.events.map((event) => {
         const row = document.createElement('li');
         const meta = document.createElement('small');
@@ -80,6 +109,9 @@ function renderState(state) {
 
 function clearState() {
     clearImage();
+    delete $('#metrics').dataset.key;
+    $('#metrics').replaceChildren();
+    setText('#failures', 'No provider failures since the server started.');
     $('#providers').replaceChildren();
     $('#events').replaceChildren();
     setText('#scene', 'Waiting for a view');

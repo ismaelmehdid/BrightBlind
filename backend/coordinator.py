@@ -207,7 +207,7 @@ class Coordinator:
                     **({'elevenlabs': bool(os.getenv('ELEVENLABS_API_KEY'))} if os.getenv('VOICE_TTS_PROVIDER') == 'elevenlabs' else {}),
                     'gemini': bool(os.getenv('GEMINI_API_KEY')), 'maps': bool(os.getenv('GOOGLE_MAPS_API_KEY')),
                     'recall': True},
-                'memory': self.memory.snapshot(),
+                'memory': self.memory.snapshot(), 'metrics': self.metrics(),
                 'events': [json.loads(row[0]) for row in self.db.execute('SELECT data FROM events ORDER BY id DESC LIMIT 80')]}
 
     def spawn(self, coroutine):
