@@ -179,6 +179,11 @@ class ContractTests(unittest.TestCase):
             finally:
                 coordinator.db.close()
 
+    def test_health_names_the_service_and_its_build(self):
+        with patch.dict(os.environ, {'BUILD_SHA': '0123456789abcdef'}), TestClient(make_app(Fixtures())) as client:
+            health = client.get('/healthz').json()
+        self.assertEqual((health['ok'], health['service'], health['version']), (True, 'brightblind-backend', '0123456789ab'))
+
     def test_stored_files_are_served_only_by_plain_name(self):
         from pathlib import Path
         from server import stored_file

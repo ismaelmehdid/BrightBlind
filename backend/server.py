@@ -79,7 +79,9 @@ def make_app(providers=None):
 
     @app.get('/healthz')
     async def health():
-        return {'ok': True, 'service': 'secondvision-backend', 'protocol': 'v0', 'voice': 'pipecat'}
+        # BUILD_SHA is baked into the image (Dockerfile ARG); Railway sets RAILWAY_GIT_COMMIT_SHA for Git deploys.
+        version = (os.getenv('BUILD_SHA') or os.getenv('RAILWAY_GIT_COMMIT_SHA') or 'dev')[:12]
+        return {'ok': True, 'service': 'brightblind-backend', 'version': version, 'protocol': 'v0', 'voice': 'pipecat'}
 
     @app.get('/')
     async def index(): return FileResponse(ROOT / 'static' / 'index.html')

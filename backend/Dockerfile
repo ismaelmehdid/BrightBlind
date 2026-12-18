@@ -7,7 +7,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY --chown=app:app server.py coordinator.py providers.py voice.py transit_speech.py memory.py obstacles.py ./
 COPY --chown=app:app static/ static/
 RUN mkdir /data && chown app:app /data
-ENV HOST=0.0.0.0 PORT=8765 BACKEND_DATA_DIR=/data PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 XDG_CACHE_HOME=/tmp/cache
+ARG BUILD_SHA=dev
+ENV BUILD_SHA=$BUILD_SHA HOST=0.0.0.0 PORT=8765 BACKEND_DATA_DIR=/data PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 XDG_CACHE_HOME=/tmp/cache
 USER app
 EXPOSE 8765
 CMD ["python", "server.py"]

@@ -1,7 +1,10 @@
 name: secondvision-backend
 services:
   backend:
-    build: .
+    build:
+      context: .
+      args:
+        BUILD_SHA: ${BUILD_SHA:-dev}
     env_file: .env
     environment:
       HOST: 0.0.0.0
