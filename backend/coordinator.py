@@ -10,6 +10,7 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+from loguru import logger
 from transit_speech import parse_departure, transit_speech
 from memory import Memory
 
@@ -24,6 +25,9 @@ WAKE_WORD = re.compile(
     r"|(?:bride|brat|brad|broad|bread|brought|brother|braid|bud|pride)[\s-]*" + _BLIND +
     r"|bright\s*(?:mind|wind|find)|right\s*(?:blind|blinds|bline)"
     r")\b", re.I)
+# Events that also go to the process log, so the host's log search shows failures. Their details are error
+# messages and settings, never transcripts or what the camera saw.
+OPERATOR_EVENTS = {'failed', 'send_failed', 'blocked', 'skipped', 'stale_result_discarded'}
 # Short phrases that end camera work and speech at once, without a planner round trip.
 STOP_PHRASES = {'stop', 'got it', 'stop looking', 'stop watching', 'hold on'}
 
@@ -107,6 +111,8 @@ class Coordinator:
 
     def log(self, agent, event, detail, **extra):
         row = {'ts': round(time.time() * 1000), 'agent': agent, 'event': event, 'detail': detail, **extra}
+        if event in OPERATOR_EVENTS:
+            logger.bind(agent=agent, event=event).warning('{} {}: {}', agent, event, detail)
         if event == 'audio_sent' and getattr(self, 'trace', None):
             if 'answer' in self.trace:
                 self.trace['spoken'] = time.monotonic()

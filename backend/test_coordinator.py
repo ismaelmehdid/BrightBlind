@@ -74,4 +74,20 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.stops, 0)
 
 
+class OperatorLogTests(unittest.TestCase):
+    def test_failures_reach_the_process_log_and_transcripts_do_not(self):
+        from loguru import logger
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'BACKEND_DATA_DIR': directory}):
+            coordinator = Coordinator(Planner())
+            self.addCleanup(coordinator.db.close)
+            lines = []
+            sink = logger.add(lines.append, level='WARNING', format='{message}')
+            try:
+                coordinator.log('Deepgram', 'transcript', 'my private sentence')
+                coordinator.log('Vision · Gemini', 'failed', 'Gemini returned HTTP 503.')
+            finally:
+                logger.remove(sink)
+        self.assertEqual([line.strip() for line in lines], ['Vision · Gemini failed: Gemini returned HTTP 503.'])
+
+
 if __name__ == '__main__': unittest.main()

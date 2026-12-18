@@ -236,6 +236,7 @@ For spoken requests, use **“BrightBlind, …”**. With `REQUIRE_WAKE_WORD=1`,
 | `BAND_NOISE_GATE` | Optional RMS level below which band audio is sent as silence, so distant talk is not transcribed. Default `0` (off). |
 | `STT_KEYTERMS` | Optional comma-separated words for Deepgram to favour. Unset keeps the built-in wake-word and product list. |
 | `AUDIO_CLIPS_KEEP` | Spoken answers kept as MP3 for `/api/audio`. Default `500`; `0` keeps none. |
+| `LOG_LEVEL`, `LOG_FORMAT` | Process log on stdout. Level defaults to `WARNING`; `LOG_FORMAT=json` writes one JSON object per line. Provider failures always reach it, transcripts never do. |
 | `BACKEND_DATA_DIR` | SQLite memory, events, and session logs; use persistent storage in a deployment. |
 
 ElevenLabs is an optional speech provider, not a requirement for the default workflow. See [`backend/.env.example`](backend/.env.example) for the full configuration. Never commit keys, private relay URLs, recordings, or session data.

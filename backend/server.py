@@ -17,8 +17,18 @@ from coordinator import Coordinator, config_missing
 from providers import Providers
 from voice import Voice
 
-logger.remove()
-logger.add(lambda message: print(message, end=''), level='WARNING')
+
+def configure_logging():
+    """Process log on stdout for the host (Railway, Docker). LOG_LEVEL defaults to WARNING, the level Pipecat's
+    chatter stays quiet at; LOG_FORMAT=json writes one JSON object per line for log search."""
+    level = os.getenv('LOG_LEVEL', 'WARNING').upper()
+    if level not in ('TRACE', 'DEBUG', 'INFO', 'SUCCESS', 'WARNING', 'ERROR', 'CRITICAL'): level = 'WARNING'
+    logger.remove()
+    logger.add(lambda message: print(message, end='', flush=True), level=level,
+               serialize=os.getenv('LOG_FORMAT', '').lower() == 'json')
+
+
+configure_logging()
 ROOT = Path(__file__).parent
 
 def matches(value, expected):
