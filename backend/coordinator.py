@@ -25,6 +25,8 @@ WAKE_WORD = re.compile(
     r"|(?:bride|brat|brad|broad|bread|brought|brother|braid|bud|pride)[\s-]*" + _BLIND +
     r"|bright\s*(?:mind|wind|find)|right\s*(?:blind|blinds|bline)"
     r")\b", re.I)
+EVENTS_KEPT = 300            # dashboard event rows kept in SQLite; the session JSONL file keeps everything
+EVENTS_PRUNE_EVERY = 50
 # Events that also go to the process log, so the host's log search shows failures. Their details are error
 # messages and settings, never transcripts or what the camera saw.
 OPERATOR_EVENTS = {'failed', 'send_failed', 'blocked', 'skipped', 'stale_result_discarded'}
@@ -50,8 +52,13 @@ class Coordinator:
         directory = Path(os.getenv('BACKEND_DATA_DIR', '.data'))
         directory.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(directory / 'backend.sqlite')
+        # WAL with NORMAL sync: every event and transcript commits, and a full fsync each time was most of the cost
+        # of a log line. A crash can lose the last few events, not corrupt the store.
+        self.db.execute('PRAGMA journal_mode=WAL')
+        self.db.execute('PRAGMA synchronous=NORMAL')
+        self.db.execute('PRAGMA busy_timeout=5000')
         self.db.execute('CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, data TEXT)')
-        # Full session logs: one JSONL file per session, never trimmed (the events table keeps only 300).
+        # Full session logs: one JSONL file per session, never trimmed (the events table keeps about EVENTS_KEPT).
         # A session starts when the server starts and again whenever a relay connects after both were away.
         self.log_dir = directory / 'sessions'
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -125,8 +132,10 @@ class Coordinator:
         try:
             with open(self.session_file, 'a') as f: f.write(json.dumps(row, default=str) + '\n')
         except OSError: pass
-        self.db.execute('INSERT INTO events(data) VALUES(?)', (json.dumps(row),))
-        self.db.execute('DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 300)')
+        row_id = self.db.execute('INSERT INTO events(data) VALUES(?)', (json.dumps(row),)).lastrowid
+        if row_id % EVENTS_PRUNE_EVERY == 0:
+            # Trim in batches: the table holds between EVENTS_KEPT and EVENTS_KEPT + EVENTS_PRUNE_EVERY rows.
+            self.db.execute('DELETE FROM events WHERE id <= ?', (row_id - EVENTS_KEPT,))
         self.db.commit()
 
     def snapshot(self, known_frame=None):

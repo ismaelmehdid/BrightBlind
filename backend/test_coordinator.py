@@ -90,4 +90,19 @@ class OperatorLogTests(unittest.TestCase):
         self.assertEqual([line.strip() for line in lines], ['Vision · Gemini failed: Gemini returned HTTP 503.'])
 
 
+class EventStoreTests(unittest.TestCase):
+    def test_event_table_stays_bounded_and_keeps_the_newest(self):
+        from coordinator import EVENTS_KEPT, EVENTS_PRUNE_EVERY
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'BACKEND_DATA_DIR': directory}):
+            coordinator = Coordinator(Planner())
+            self.addCleanup(coordinator.db.close)
+            for index in range(1000):
+                coordinator.log('Test', 'tick', f'event {index}')
+            count = coordinator.db.execute('SELECT COUNT(*) FROM events').fetchone()[0]
+            self.assertGreaterEqual(count, EVENTS_KEPT)
+            self.assertLessEqual(count, EVENTS_KEPT + EVENTS_PRUNE_EVERY)
+            self.assertEqual(coordinator.snapshot()['events'][0]['detail'], 'event 999')
+            self.assertEqual(coordinator.db.execute('PRAGMA journal_mode').fetchone()[0], 'wal')
+
+
 if __name__ == '__main__': unittest.main()
