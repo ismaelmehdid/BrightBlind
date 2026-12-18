@@ -244,7 +244,7 @@ ElevenLabs is an optional speech provider, not a requirement for the default wor
 
 ### Deploy
 
-The coordinator's deployment root is **`backend/`**, using [`backend/Dockerfile`](backend/Dockerfile). `/healthz` reports liveness and the running build; `/readyz` answers 503, naming the missing settings, until the provider keys are configured. Configure secrets in the hosting environment and use persistent storage for the data directory.
+The coordinator's deployment root is **`backend/`**, using [`backend/Dockerfile`](backend/Dockerfile). `/healthz` reports liveness and the running build; `/readyz` answers 503, naming the missing settings, until the provider keys are configured. Before serving real wearers, read [what BrightBlind does with their data](docs/PRIVACY.md) and the [security policy](SECURITY.md). Configure secrets in the hosting environment and use persistent storage for the data directory.
 
 The [backend setup guide](backend/README.md) and [Compose configuration](backend/compose.yaml) cover deployment. [`DEPLOY.md`](DEPLOY.md) describes the separate Recall service. The repository's root Dockerfile is for that service, not the coordinator.
 
