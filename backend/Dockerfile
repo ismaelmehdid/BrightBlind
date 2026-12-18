@@ -11,4 +11,7 @@ ARG BUILD_SHA=dev
 ENV BUILD_SHA=$BUILD_SHA HOST=0.0.0.0 PORT=8765 BACKEND_DATA_DIR=/data PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 XDG_CACHE_HOME=/tmp/cache
 USER app
 EXPOSE 8765
+# Liveness for plain `docker run` and orchestrators that read the image's health check (compose sets its own).
+HEALTHCHECK --interval=20s --timeout=5s --start-period=45s --retries=3 \
+    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8765') + '/healthz', timeout=2)"]
 CMD ["python", "server.py"]
