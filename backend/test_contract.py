@@ -184,6 +184,17 @@ class ContractTests(unittest.TestCase):
             health = client.get('/healthz').json()
         self.assertEqual((health['ok'], health['service'], health['version']), (True, 'brightblind-backend', '0123456789ab'))
 
+    def test_readiness_names_missing_provider_keys_without_a_token(self):
+        guarded = {'BAND_RELAY_TOKEN': 'b'*32, 'GLASSES_RELAY_TOKEN': 'g'*32, 'DASHBOARD_TOKENS': 'd'*32}
+        with patch.dict(os.environ, guarded), TestClient(make_app(Fixtures())) as client:
+            response = client.get('/readyz')
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.json()['missing'], ['DEEPGRAM_API_KEY', 'GEMINI_API_KEY'])
+            with patch.dict(os.environ, {'DEEPGRAM_API_KEY': 'secret-value', 'GEMINI_API_KEY': 'secret-value'}):
+                response = client.get('/readyz')
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn('secret-value', response.text)
+
     def test_stored_files_are_served_only_by_plain_name(self):
         from pathlib import Path
         from server import stored_file

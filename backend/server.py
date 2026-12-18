@@ -13,7 +13,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from loguru import logger
-from coordinator import Coordinator
+from coordinator import Coordinator, config_missing
 from providers import Providers
 from voice import Voice
 
@@ -82,6 +82,19 @@ def make_app(providers=None):
         # BUILD_SHA is baked into the image (Dockerfile ARG); Railway sets RAILWAY_GIT_COMMIT_SHA for Git deploys.
         version = (os.getenv('BUILD_SHA') or os.getenv('RAILWAY_GIT_COMMIT_SHA') or 'dev')[:12]
         return {'ok': True, 'service': 'brightblind-backend', 'version': version, 'protocol': 'v0', 'voice': 'pipecat'}
+
+    @app.get('/readyz')
+    async def ready():
+        """Readiness for a load balancer or uptime monitor: 503 while a required provider key is missing or the
+        data store cannot be written. Names the missing settings only, never their values."""
+        missing = config_missing()
+        try:
+            app.state.coordinator.db.execute('SELECT 1').fetchone()
+            store = True
+        except Exception:
+            store = False
+        body = {'ready': not missing and store, 'missing': missing, 'store': store}
+        return JSONResponse(body, status_code=200 if body['ready'] else 503)
 
     @app.get('/')
     async def index(): return FileResponse(ROOT / 'static' / 'index.html')

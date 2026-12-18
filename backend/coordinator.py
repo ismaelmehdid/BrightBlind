@@ -33,6 +33,13 @@ def is_stop(text):
     return ' '.join(re.findall(r"[a-z']+", text.lower())) in STOP_PHRASES
 
 
+def config_missing():
+    """Provider keys the voice loop cannot answer without. Relays come and go; these are deployment settings."""
+    required = ['DEEPGRAM_API_KEY', 'GEMINI_API_KEY']
+    if os.getenv('VOICE_TTS_PROVIDER') == 'elevenlabs': required.append('ELEVENLABS_API_KEY')
+    return [key for key in required if not os.getenv(key)]
+
+
 class Coordinator:
     def __init__(self, providers):
         self.providers = providers
@@ -79,10 +86,7 @@ class Coordinator:
         roles = ('band', 'glasses') if require_band else ('glasses',)
         missing = [role + ' relay' for role in roles if role not in self.clients]
         if self.glasses_state not in ('connected', 'streaming'): missing.append('Meta camera connection')
-        required = ['DEEPGRAM_API_KEY', 'GEMINI_API_KEY']
-        if os.getenv('VOICE_TTS_PROVIDER') == 'elevenlabs': required.append('ELEVENLABS_API_KEY')
-        missing.extend(key for key in required if not os.getenv(key))
-        return missing
+        return missing + config_missing()
 
     def new_session(self, why):
         name = datetime.now().strftime('%Y-%m-%d_%H-%M-%S') + '.jsonl'
