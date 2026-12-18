@@ -58,7 +58,8 @@ class Coordinator:
         self.db.execute('PRAGMA synchronous=NORMAL')
         self.db.execute('PRAGMA busy_timeout=5000')
         self.db.execute('CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, data TEXT)')
-        # Full session logs: one JSONL file per session, never trimmed (the events table keeps about EVENTS_KEPT).
+        # Full session logs: one JSONL file per session, kept for SESSION_LOG_DAYS (default forever; the events table
+        # keeps about EVENTS_KEPT).
         # A session starts when the server starts and again whenever a relay connects after both were away.
         self.log_dir = directory / 'sessions'
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -99,9 +100,24 @@ class Coordinator:
         if self.glasses_state not in ('connected', 'streaming'): missing.append('Meta camera connection')
         return missing + config_missing()
 
+    def prune_sessions(self):
+        """Delete session logs older than SESSION_LOG_DAYS (unset or 0 keeps every log, as before). Session logs
+        hold full transcripts, so a deployment that serves real wearers should set a retention period."""
+        try: days = float(os.getenv('SESSION_LOG_DAYS', '0'))
+        except ValueError: days = 0
+        if days <= 0: return 0
+        cutoff = time.time() - days * 86400
+        removed = 0
+        for path in self.log_dir.glob('*.jsonl'):
+            if path != self.session_file and path.stat().st_mtime < cutoff:
+                path.unlink(missing_ok=True)
+                removed += 1
+        return removed
+
     def new_session(self, why):
         name = datetime.now().strftime('%Y-%m-%d_%H-%M-%S') + '.jsonl'
         self.session_file = self.log_dir / name
+        self.prune_sessions()
         with open(self.session_file, 'a') as f:
             f.write(json.dumps({'ts': round(time.time() * 1000), 'agent': 'Session', 'event': 'started', 'detail': why}) + '\n')
 

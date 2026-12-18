@@ -112,7 +112,7 @@ docker compose logs --tail=40 backend
 
 The setup script prompts privately for the Deepgram, Gemini and Maps keys and generates independent relay tokens plus dashboard tokens for Andrii, Ismaël and Tarang. It writes .env and access.txt with owner-only permissions. It refuses to overwrite existing configuration. If a local development .env already exists, preserve it under a private name before running setup.
 
-Caddy terminates HTTPS and proxies WebSockets. Only ports 80/443 are published; the backend port remains inside Docker. The data volume holds the last 300 dashboard events, the full session logs, the memory tables (backend.sqlite) and the most recent spoken answers as MP3 (AUDIO_CLIPS_KEEP, default 500). Raw band audio is not stored; the most recent selected frame is held in memory only.
+Caddy terminates HTTPS and proxies WebSockets. Only ports 80/443 are published; the backend port remains inside Docker. The data volume holds the last 300 dashboard events, the full session logs (deleted after SESSION_LOG_DAYS when set), the memory tables (backend.sqlite) and the most recent spoken answers as MP3 (AUDIO_CLIPS_KEEP, default 500). Raw band audio is not stored; the most recent selected frame is held in memory only.
 
 Each teammate gets their own dashboard token. The relays use their role-specific wss://.../ws?token=... URL (supported by the existing iOS URL field), or a Bearer header if the relay supports it. Access logs are disabled so these URLs are not routinely logged. Keep these links private.
 

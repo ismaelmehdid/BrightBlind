@@ -105,4 +105,32 @@ class EventStoreTests(unittest.TestCase):
             self.assertEqual(coordinator.db.execute('PRAGMA journal_mode').fetchone()[0], 'wal')
 
 
+class SessionRetentionTests(unittest.TestCase):
+    def logs_after_restart(self, days):
+        import time
+        from pathlib import Path
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        sessions = Path(directory.name) / 'sessions'
+        sessions.mkdir()
+        old, recent = sessions / '2026-01-01_09-00-00.jsonl', sessions / '2026-12-17_09-00-00.jsonl'
+        for path, age_days in ((old, 40), (recent, 1)):
+            path.write_text('{}\n')
+            os.utime(path, (time.time() - age_days * 86400,) * 2)
+        with patch.dict(os.environ, {'BACKEND_DATA_DIR': directory.name, 'SESSION_LOG_DAYS': days}):
+            coordinator = Coordinator(Planner())
+            coordinator.db.close()
+        return {path.name for path in sessions.iterdir()}, old.name, recent.name, coordinator.session_file.name
+
+    def test_logs_older_than_the_retention_period_are_deleted(self):
+        names, old, recent, current = self.logs_after_restart('30')
+        self.assertEqual(names, {recent, current})
+
+    def test_logs_are_kept_by_default_and_on_a_bad_setting(self):
+        for days in ('0', 'forever'):
+            with self.subTest(days=days):
+                names, old, recent, current = self.logs_after_restart(days)
+                self.assertEqual(names, {old, recent, current})
+
+
 if __name__ == '__main__': unittest.main()
