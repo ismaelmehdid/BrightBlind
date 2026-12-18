@@ -64,6 +64,30 @@ class ProviderConfigurationTests(unittest.IsolatedAsyncioTestCase):
                         await provider.gemini('test', {'type': 'OBJECT'})
                 finally: await provider.close()
 
+    async def test_one_transient_failure_is_retried_and_a_client_error_is_not(self):
+        import providers as module
+        cases = {'overloaded then answer': ([503, 200], True, 2), 'overloaded twice': ([503, 503], False, 2),
+                 'bad request': ([400, 200], False, 1)}
+        for name, (statuses, succeeds, calls) in cases.items():
+            seen = []
+            def respond(request, statuses=statuses, seen=seen):
+                status = statuses[len(seen)]
+                seen.append(status)
+                body = {'candidates': [{'content': {'parts': [{'text': '{"ok":true}'}]}}]} if status == 200 else {}
+                return httpx.Response(status, json=body, headers={'retry-after': '0'})
+            with self.subTest(name), patch.dict(os.environ, {'GEMINI_API_KEY': 'fixture'}), patch.object(module, 'RETRY_DELAY', 0):
+                provider = Providers()
+                await provider.http.aclose()
+                provider.http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+                try:
+                    if succeeds:
+                        self.assertTrue((await provider.gemini('test', {'type': 'OBJECT'}))['ok'])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'HTTP'):
+                            await provider.gemini('test', {'type': 'OBJECT'})
+                finally: await provider.close()
+            self.assertEqual(len(seen), calls)
+
     async def test_bus_timing_and_food_requests_route_without_model_wait(self):
         provider = Providers()
         try:
