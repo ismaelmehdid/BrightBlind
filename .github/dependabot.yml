@@ -1,0 +1,55 @@
+# Weekly dependency updates, grouped so each ecosystem opens at most one pull request a week.
+# Every pull request runs the existing checks (backend tests, image probe, Recall smoke test, app builds).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: {interval: weekly, day: monday}
+    open-pull-requests-limit: 3
+    groups:
+      backend:
+        patterns: ["*"]
+    ignore:
+      # Pipecat is pinned on purpose: its frame and service APIs change between minor releases.
+      - dependency-name: pipecat-ai
+        update-types: [version-update:semver-minor, version-update:semver-major]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    open-pull-requests-limit: 3
+    groups:
+      recall:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule: {interval: weekly, day: monday}
+    open-pull-requests-limit: 3
+    groups:
+      mobile:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Expo SDK and React Native majors move together through `npx expo install --fix`, not one by one.
+      - dependency-name: expo
+        update-types: [version-update:semver-major]
+      - dependency-name: react-native
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker
+    directory: /backend
+    schedule: {interval: weekly, day: monday}
+    ignore:
+      # Security rebuilds of python:3.12 only; moving to a new Python is a deliberate change.
+      - dependency-name: python
+        update-types: [version-update:semver-minor, version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly, day: monday}
+    groups:
+      actions:
+        patterns: ["*"]
