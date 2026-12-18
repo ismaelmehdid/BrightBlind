@@ -39,3 +39,32 @@ jobs:
         run: python -m unittest discover -v
       - name: Check dashboard JavaScript syntax
         run: node --input-type=module --check < static/dashboard.js
+
+  image:
+    # The image is what the team deploys: build it, run it the way compose does (read-only, non-root), and
+    # check it serves the right build and keeps the dashboard behind a token.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: docker build --build-arg BUILD_SHA=${{ github.sha }} -t brightblind-backend .
+      - name: Boot and probe
+        run: |
+          docker run -d --name backend --read-only --tmpfs /tmp --tmpfs /data:uid=10001 -p 8765:8765 \
+            -e BAND_RELAY_TOKEN=ci-band-token-0123456789abcdef -e GLASSES_RELAY_TOKEN=ci-glasses-token-0123456789ab \
+            -e DASHBOARD_TOKENS=ci-dashboard-token-0123456789 brightblind-backend
+          for i in $(seq 1 45); do
+            test "$(docker inspect -f '{{.State.Health.Status}}' backend)" = healthy && break
+            sleep 2
+          done
+          docker inspect -f '{{.State.Health.Status}}' backend | grep -qx healthy
+          curl -sf localhost:8765/healthz | grep -q "\"version\":\"${GITHUB_SHA::12}\""
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8765/readyz)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8765/api/state)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer ci-dashboard-token-0123456789' localhost:8765/api/state)" = 200
+      - name: Container log
+        if: always()
+        run: docker logs backend || true
