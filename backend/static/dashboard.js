@@ -142,4 +142,31 @@ $('#stop').onclick = async () => {
     }
 };
 
+
+function showEraseConfirm(open) {
+    $('#eraseConfirm').hidden = !open;
+    $('#erase').setAttribute('aria-expanded', String(open));
+    (open ? $('#eraseNo') : $('#erase')).focus();
+}
+
+$('#erase').onclick = () => showEraseConfirm(true);
+$('#eraseNo').onclick = () => showEraseConfirm(false);
+
+$('#eraseYes').onclick = async () => {
+    const button = $('#eraseYes');
+    button.disabled = true;
+    try {
+        const { erased } = await request('/api/data/erase', { body: { confirm: 'erase' } });
+        showEraseConfirm(false);
+        const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+        setText('#notice', 'Erased ' + count(erased.memories, 'memory', 'memories') + ', '
+            + count(erased.lines, 'heard line', 'heard lines') + ', ' + count(erased.sessions, 'session log', 'session logs')
+            + ' and ' + count(erased.clips, 'saved answer', 'saved answers') + '.');
+    } catch (error) {
+        setText('#notice', error.message);
+    } finally {
+        button.disabled = false;
+    }
+};
+
 void refresh();
