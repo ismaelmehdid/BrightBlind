@@ -46,6 +46,9 @@ def stored_file(folder, name, suffix):
 class Question(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
 
+class Erase(BaseModel):
+    confirm: str = Field(pattern='^erase$')       # a deliberate word, so a stray POST cannot wipe the store
+
 def make_app(providers=None):
     tokens = {role: os.getenv(role.upper() + '_RELAY_TOKEN', '') for role in ('band', 'glasses')}
     dashboards = [token for token in os.getenv('DASHBOARD_TOKENS', '').split(',') if token]
@@ -141,6 +144,11 @@ def make_app(providers=None):
     @app.post('/api/memory/reset')
     async def memory_reset():
         return app.state.coordinator.memory.clear()
+
+    @app.post('/api/data/erase')
+    async def erase(body: Erase):
+        await app.state.coordinator.stop_now()
+        return {'erased': app.state.coordinator.erase()}
 
     @app.get('/api/sessions')
     async def sessions():

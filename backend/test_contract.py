@@ -195,6 +195,28 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertNotIn('secret-value', response.text)
 
+    def test_erase_deletes_everything_stored_about_the_wearer(self):
+        from pathlib import Path
+        with TestClient(make_app(Fixtures())) as client:
+            coordinator = client.app.state.coordinator
+            def seed():                     # on the app's own thread, where its SQLite connection lives
+                coordinator.memory.keep('Bring the blueberry fig bars', 'band', {})
+                coordinator.db.execute("INSERT INTO memories(ts, kind, text) VALUES(1, 'task', 'Bring fig bars')")
+            client.portal.call(seed)
+            audio = Path(self.directory.name) / 'audio'
+            audio.mkdir()
+            (audio / 'clip.mp3').write_bytes(b'ID3')
+            self.assertEqual(client.post('/api/data/erase', json={}).status_code, 422)
+            self.assertEqual(client.post('/api/data/erase', json={'confirm': 'yes'}).status_code, 422)
+            erased = client.post('/api/data/erase', json={'confirm': 'erase'}).json()['erased']
+            self.assertEqual((erased['lines'], erased['memories'], erased['clips']), (1, 1, 1))
+            self.assertGreaterEqual(erased['sessions'], 1)
+            self.assertEqual(client.portal.call(coordinator.memory.snapshot), {'lines': 0, 'memories': []})
+            self.assertEqual(list(audio.iterdir()), [])
+            sessions = list((Path(self.directory.name) / 'sessions').iterdir())
+            self.assertEqual(len(sessions), 1)
+            self.assertNotIn('fig bars', sessions[0].read_text())
+
     def test_stored_files_are_served_only_by_plain_name(self):
         from pathlib import Path
         from server import stored_file

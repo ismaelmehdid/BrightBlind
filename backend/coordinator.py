@@ -121,6 +121,27 @@ class Coordinator:
         with open(self.session_file, 'a') as f:
             f.write(json.dumps({'ts': round(time.time() * 1000), 'agent': 'Session', 'event': 'started', 'detail': why}) + '\n')
 
+    def erase(self):
+        """Delete everything stored about the wearer: memories and heard lines, dashboard events, session logs,
+        spoken-answer clips, the last frame and the saved route. A fresh session log starts afterwards."""
+        counts = self.memory.clear()
+        counts['events'] = self.db.execute('DELETE FROM events').rowcount
+        self.db.commit()
+        counts['sessions'] = 0
+        for path in self.log_dir.glob('*.jsonl'):
+            path.unlink(missing_ok=True)
+            counts['sessions'] += 1
+        counts['clips'] = 0
+        audio = self.log_dir.parent / 'audio'
+        for path in audio.glob('*.mp3') if audio.is_dir() else ():
+            path.unlink(missing_ok=True)
+            counts['clips'] += 1
+        self.latest_image = self.fresh_frame = None
+        self.bus = None
+        self.new_session('data erased')
+        self.log('Coordinator', 'erased', 'All stored data was deleted on request.', **counts)
+        return counts
+
     def timing(self):
         """Close the current request's trace: one line with how long each step took."""
         t, self.trace = self.trace, None
