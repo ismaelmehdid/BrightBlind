@@ -122,6 +122,10 @@ def make_app(providers=None):
     async def state(known_frame: str | None = None):
         return app.state.coordinator.snapshot(known_frame)
 
+    @app.get('/api/metrics')
+    async def metrics():
+        return app.state.coordinator.metrics()
+
     @app.post('/api/question', status_code=202)
     async def question(body: Question):
         missing = app.state.coordinator.live_missing(require_band=False)

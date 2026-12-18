@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import binascii
+import collections
 import json
 import os
 import re
@@ -27,6 +28,7 @@ WAKE_WORD = re.compile(
     r")\b", re.I)
 EVENTS_KEPT = 300            # dashboard event rows kept in SQLite; the session JSONL file keeps everything
 EVENTS_PRUNE_EVERY = 50
+LATENCY_WINDOW = 200        # answered requests the latency percentiles cover
 # Events that also go to the process log, so the host's log search shows failures. Their details are error
 # messages and settings, never transcripts or what the camera saw.
 OPERATOR_EVENTS = {'failed', 'send_failed', 'blocked', 'skipped', 'stale_result_discarded'}
@@ -91,6 +93,9 @@ class Coordinator:
         self.latest_image = None
         self.listen_until = 0
         self.glasses_state = 'disconnected'
+        self.started_at = time.time()
+        self.latencies = collections.deque(maxlen=LATENCY_WINDOW)   # heard-to-speech ms of recent answered requests
+        self.failures = collections.Counter()                       # failed events per agent since start
         self.providers.audit = self.log
         self.memory = Memory(self.db, providers, self.log)     # Recall: the wearer's long-term memory
 
@@ -151,10 +156,25 @@ class Coordinator:
                  'ack_okay_after': ms('heard', 'ack'), 'total_heard_to_speech_sent': ms('heard', 'spoken')}
         known = {k: v for k, v in steps.items() if v is not None and k[0].isdigit()}
         slowest = max(known, key=known.get) if known else None
+        if steps['total_heard_to_speech_sent'] is not None:
+            self.latencies.append(steps['total_heard_to_speech_sent'])
         self.log('Timing', 'request', t.get('text', ''), scene=t.get('scene'), frame_age_ms=t.get('frame_age_ms'), slowest=slowest, **steps)
+
+    def metrics(self):
+        """Service-level numbers since start: answered requests, heard-to-speech latency over the last
+        LATENCY_WINDOW answers (nearest-rank percentiles, ms) and failures per agent."""
+        ordered = sorted(self.latencies)
+        def percentile(share):
+            return ordered[max(0, -(-len(ordered) * share // 100) - 1)] if ordered else None
+        return {'uptime_s': round(time.time() - self.started_at),
+                'answered': len(ordered), 'latency_ms': {'p50': percentile(50), 'p95': percentile(95),
+                                                         'max': ordered[-1] if ordered else None},
+                'failures': dict(self.failures)}
 
     def log(self, agent, event, detail, **extra):
         row = {'ts': round(time.time() * 1000), 'agent': agent, 'event': event, 'detail': detail, **extra}
+        if event == 'failed':
+            self.failures[agent] += 1
         if event in OPERATOR_EVENTS:
             logger.bind(agent=agent, event=event).warning('{} {}: {}', agent, event, detail)
         if event == 'audio_sent' and getattr(self, 'trace', None):

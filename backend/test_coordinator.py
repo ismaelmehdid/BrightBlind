@@ -133,4 +133,25 @@ class SessionRetentionTests(unittest.TestCase):
                 self.assertEqual(names, {old, recent, current})
 
 
+class MetricsTests(unittest.TestCase):
+    def test_latency_percentiles_and_failures_come_from_real_request_timings(self):
+        import time
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'BACKEND_DATA_DIR': directory}):
+            coordinator = Coordinator(Planner())
+            self.addCleanup(coordinator.db.close)
+            self.assertEqual(coordinator.metrics()['latency_ms'], {'p50': None, 'p95': None, 'max': None})
+            for total_ms in range(100, 2100, 100):          # 20 answered requests: 100 ms ... 2000 ms
+                now = time.monotonic()
+                coordinator.trace = {'text': 'what am I holding', 'heard': now - total_ms / 1000, 'answer': now - 0.05}
+                coordinator.log('Voice', 'audio_sent', 'answer')
+            coordinator.trace = {'text': 'never answered', 'heard': time.monotonic()}
+            coordinator.log('Vision · Gemini', 'failed', 'Gemini returned HTTP 503.')
+            metrics = coordinator.metrics()
+        self.assertEqual(metrics['answered'], 20)
+        self.assertAlmostEqual(metrics['latency_ms']['p50'], 1000, delta=5)
+        self.assertAlmostEqual(metrics['latency_ms']['p95'], 1900, delta=5)
+        self.assertAlmostEqual(metrics['latency_ms']['max'], 2000, delta=5)
+        self.assertEqual(metrics['failures'], {'Vision · Gemini': 1})
+
+
 if __name__ == '__main__': unittest.main()
