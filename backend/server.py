@@ -66,9 +66,9 @@ def make_app(providers=None):
         app.state.coordinator = coordinator
         coordinator.spawn(coordinator.memory.loop())   # Recall: distills new lines into memories
         yield
-        await coordinator.stop()
+        await coordinator.stop()               # tells the glasses to stop while the relay and voice are still up
         await voice.close()
-        await coordinator.close()
+        await coordinator.close(stopped=True)
         await adapters.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

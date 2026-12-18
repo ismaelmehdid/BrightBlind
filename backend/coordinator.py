@@ -597,8 +597,9 @@ class Coordinator:
         finally:
             self.frame_busy = False
 
-    async def close(self):
-        await self.stop()
+    async def close(self, stopped=False):
+        """stopped=True when the caller already ran stop() (server shutdown does, before closing the voice)."""
+        if not stopped: await self.stop()
         for task in list(self.tasks): task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
         self.memory.close()

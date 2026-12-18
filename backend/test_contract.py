@@ -217,6 +217,15 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(len(sessions), 1)
             self.assertNotIn('fig bars', sessions[0].read_text())
 
+    def test_shutdown_stops_camera_work_once(self):
+        import json
+        from pathlib import Path
+        with TestClient(make_app(Fixtures())) as client:
+            client.get('/healthz')
+        rows = [json.loads(line) for path in (Path(self.directory.name) / 'sessions').glob('*.jsonl')
+                for line in path.read_text().splitlines()]
+        self.assertEqual(sum(row['event'] == 'stopped' for row in rows), 1)
+
     def test_stored_files_are_served_only_by_plain_name(self):
         from pathlib import Path
         from server import stored_file
